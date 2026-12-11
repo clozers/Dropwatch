@@ -45,7 +45,7 @@ List<Skin> parseWeapons(String body) {
 
 String normalized(String s) =>
     s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
-List<Skin> matchText(String input, List<Skin> catalog) {
+List<Skin> matchText(String input, List<Skin> catalog, {int limit = 4}) {
   // Word boundaries avoid matching Ion in Singularity. Across-line matching
   // also supports game layouts that wrap the collection and weapon names.
   final lines = input
@@ -77,22 +77,34 @@ List<Skin> matchText(String input, List<Skin> catalog) {
     if (m.$1 < end) continue;
     result.add(m.$2);
     end = m.$1 + normalized(m.$2.name).length;
-    if (result.length == 4) break;
+    if (result.length == limit) break;
   }
   return result;
 }
 
 class Offer {
-  const Offer(this.skin, [this.vp]);
+  const Offer(this.skin, [this.vp, this.original, this.discount]);
   final Skin skin;
-  final int? vp;
+  final int? vp, original, discount;
+  int? get percent {
+    if (discount != null) return discount;
+    if (original == null || original! <= 0 || vp == null) return null;
+    return (100 * (original! - vp!) / original!).round();
+  }
+
   factory Offer.fromJson(Map<String, dynamic> j) =>
-      Offer(Skin.fromJson(j['skin']), j['vp'] as int?);
-  Map<String, dynamic> toJson() => {'skin': skin.toJson(), 'vp': vp};
+      Offer(Skin.fromJson(j['skin']), j['vp'] as int?, j['original'] as int?, j['discount'] as int?);
+  Map<String, dynamic> toJson() => {
+    'skin': skin.toJson(),
+    'vp': vp,
+    if (original != null) 'original': original,
+    if (discount != null) 'discount': discount,
+  };
 }
 
 class Rotation {
-  const Rotation(this.id, this.created, this.expires, this.offers, this.photo);
+  const Rotation(this.id, this.created, this.expires, this.offers, this.photo, {this.night = false});
+  final bool night;
   final String id;
   final DateTime created, expires;
   final List<Offer> offers;
@@ -104,6 +116,7 @@ class Rotation {
     DateTime.parse(j['expires']).toLocal(),
     (j['offers'] as List).map((o) => Offer.fromJson(o)).toList(),
     j['photo'] as String?,
+    night: j['night'] == true,
   );
   Map<String, dynamic> toJson() => {
     'id': id,
@@ -111,6 +124,7 @@ class Rotation {
     'expires': expires.toUtc().toIso8601String(),
     'offers': offers.map((e) => e.toJson()).toList(),
     'photo': photo,
+    if (night) 'night': true,
   };
 }
 
@@ -215,8 +229,8 @@ class Store extends ChangeNotifier {
     }
   }
 
-  Rotation? current(DateTime now) =>
-      history.where((r) => r.activeAt(now)).firstOrNull;
+  Rotation? current(DateTime now, {bool night = false}) =>
+      history.where((r) => r.night == night && r.activeAt(now)).firstOrNull;
   Future<void> _change(Future<void> Function() fn) {
     final job = _writes.then((_) => fn());
     _writes = job.catchError((Object _) {});
@@ -252,7 +266,7 @@ class Store extends ChangeNotifier {
         copied = File(photoPath(filename!));
         await selected.copy(copied.path);
       }
-      final record = Rotation(r.id, r.created, r.expires, r.offers, filename);
+      final record = Rotation(r.id, r.created, r.expires, r.offers, filename, night: r.night);
       final old = history.where((x) => x.id == r.id).firstOrNull;
       final next = [record, ...history.where((x) => x.id != r.id)]
         ..sort((a, b) => b.created.compareTo(a.created));
