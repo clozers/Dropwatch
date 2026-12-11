@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'data.dart';
 import 'design.dart';
 import 'hub_api.dart';
+import 'night_cards.dart';
 
 class HubPage extends StatefulWidget {
-  const HubPage(this.store, {super.key, this.client});
+  const HubPage(this.store, {super.key, this.client, this.focusNight = false});
+  final bool focusNight;
   final HubApi? client;
   final Store store;
   @override
@@ -20,6 +22,7 @@ class _HubPageState extends State<HubPage> {
   bool busy = true;
   List<Map> accounts = [];
   HubShop? shop;
+  HubMarket? market;
   String? providerView;
   Timer? tick;
   DateTime? fetched;
@@ -31,7 +34,7 @@ class _HubPageState extends State<HubPage> {
       if (key.isNotEmpty) await loadAccounts();
     });
     tick = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted && shop?.expiry != null) setState(() {});
+      if (mounted && (shop?.expiry != null || market?.expiry != null)) setState(() {});
     });
   }
 
@@ -62,6 +65,7 @@ class _HubPageState extends State<HubPage> {
   Future<void> loadAccounts() async {
     accounts = [];
     shop = null;
+    market = null;
     providerView = null;
     fetched = null;
     final body = await api.get('accounts', key);
@@ -88,6 +92,7 @@ class _HubPageState extends State<HubPage> {
 
   Future<void> loadShop() async {
     shop = null;
+    market = null;
     providerView = null;
     fetched = null;
     if (!mounted) return;
@@ -99,7 +104,14 @@ class _HubPageState extends State<HubPage> {
             )
             as Map;
     final body = await api.get('store', key, {'puuid': selected});
+    if (!mounted) return;
     fetched = DateTime.now();
+    market = HubMarket.parse(body, widget.store.catalog, aliases, fetched!);
+    if (market != null && market!.offers.isNotEmpty &&
+        (market!.expiry?.isAfter(fetched!) ?? true)) {
+      message(context, 'Night Market tersedia · ${market!.offers.length} penawaran');
+    }
+    if (widget.focusNight) return;
     try {
       shop = HubShop.parse(body, widget.store.catalog, aliases, fetched!);
     } on HubFailure {
@@ -133,7 +145,7 @@ class _HubPageState extends State<HubPage> {
         child: ListView(
           padding: const EdgeInsets.all(20),
           children: [
-            Text('Toko akun saya', style: display(38)),
+            Text(widget.focusNight ? 'Night Market' : 'Toko akun saya', style: display(38)),
             const SizedBox(height: 12),
             if (key.isEmpty) ...[
               const Text(
@@ -230,6 +242,19 @@ class _HubPageState extends State<HubPage> {
                   ),
                 ],
               ),
+            if (fetched != null && (widget.focusNight || market != null)) ...[
+              const SizedBox(height: 16),
+              if (!widget.focusNight) Text('Night Market', style: display(26)),
+              if (market == null)
+                const Notice('Data Night Market tidak tersedia dari Valoranthub. Kamu bisa mengimpor screenshot di tab Night Market.')
+              else if (market!.offers.isEmpty || market!.expiry?.isAfter(now) == false)
+                const Notice('Tidak ada penawaran Night Market aktif.')
+              else ...[
+                if (market!.expiry != null)
+                  Text('Berakhir dalam ${marketTime(market!.expiry!.difference(now))}'),
+                NightCards(widget.store, market!.offers, key: ObjectKey(market)),
+              ],
+            ],
             if (shop != null) ...[
               const SizedBox(height: 16),
               Text(
@@ -285,6 +310,7 @@ class _HubPageState extends State<HubPage> {
                         selected = '';
                         accounts = [];
                         shop = null;
+                        market = null;
                         providerView = null;
                         fetched = null;
                       }),

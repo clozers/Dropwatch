@@ -6,6 +6,7 @@ import 'data.dart';
 import 'design.dart';
 import 'editor.dart';
 import 'hub_page.dart';
+import 'night.dart';
 
 class Home extends StatefulWidget {
   const Home(this.store, {super.key});
@@ -49,7 +50,7 @@ class _HomeState extends State<Home> {
                   onPressed: () => showAboutDialog(
                     context: c,
                     applicationName: 'Dropwatch',
-                    applicationVersion: '1.1.0',
+                    applicationVersion: '1.2.0',
                     applicationIcon: const Emblem(),
                     children: const [
                       Text(
@@ -80,7 +81,8 @@ class _HomeState extends State<Home> {
             child: IndexedStack(
               index: tab,
               children: [
-                Today(widget.store, onCatalog: () => setState(() => tab = 1)),
+                Today(widget.store, onCatalog: () => setState(() => tab = 2)),
+                if (tab == 1) NightPage(widget.store) else const SizedBox.shrink(),
                 BrowserPage(widget.store),
                 BrowserPage(widget.store, wishlist: true),
               ],
@@ -115,6 +117,11 @@ class _HomeState extends State<Home> {
             icon: Icon(Icons.storefront_outlined),
             selectedIcon: Icon(Icons.storefront),
             label: 'Toko',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.nightlight_outlined),
+            selectedIcon: Icon(Icons.nightlight),
+            label: 'Night Market',
           ),
           NavigationDestination(
             icon: Icon(Icons.grid_view_outlined),
@@ -235,7 +242,7 @@ class _TodayState extends State<Today> with WidgetsBindingObserver {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          store.history.isEmpty
+                          store.history.every((r) => r.night)
                               ? 'BELUM ADA ROTASI'
                               : 'ROTASI TERAKHIR SELESAI',
                           style: label(acid),
@@ -451,7 +458,9 @@ class RotationInfo extends StatelessWidget {
             onTap: () => details(c, store, offer.skin),
             subtitle: offer.vp == null
                 ? offer.skin.weapon
-                : '${vp(offer.vp!)} VP',
+                : offer.percent == null
+                ? '${vp(offer.vp!)} VP'
+                : '${vp(offer.vp!)} VP · −${offer.percent}%',
             trailing: IconButton(
               tooltip: store.wishes.containsKey(offer.skin.id)
                   ? 'Hapus dari wishlist'
@@ -550,7 +559,7 @@ class HistoryPage extends StatelessWidget {
                   key: ValueKey(r.id),
                   title: Text('${dateStamp(r.created)} · ${clock(r.created)}'),
                   subtitle: Text(
-                    '${r.offers.length} skin${r.photo == null ? '' : ' · Screenshot'}',
+                    '${r.night ? 'Night Market · ' : ''}${r.offers.length} skin${r.photo == null ? '' : ' · Screenshot'}',
                   ),
                   children: [
                     RotationInfo(store, r),

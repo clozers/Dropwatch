@@ -173,3 +173,49 @@ Object? shopFields(Object? value) {
   }
   return value;
 }
+
+class HubMarket {
+  const HubMarket(this.offers, this.expiry);
+  final List<Offer> offers;
+  final DateTime? expiry;
+
+  static HubMarket? parse(Map body, List<Skin> catalog, Map aliases, DateTime now) {
+    Object? node = body;
+    for (var depth = 0; depth < 7 && node is Map; depth++) {
+      final market = node['BonusStore'] ?? node['nightMarket'] ?? node['night_market'];
+      if (market is Map) {
+        final rows = market['BonusStoreOffers'] ?? market['offers'];
+        if (rows is! List || rows.length > 6) return null;
+        final seconds = int.tryParse(
+          '${market['BonusStoreRemainingDurationInSeconds'] ?? market['remainingSeconds']}',
+        );
+        if (seconds != null && (seconds < 0 || seconds > 8640000)) return null;
+        final expiry = seconds == null
+            ? DateTime.tryParse('${market['expiresAt']}')?.toLocal()
+            : now.add(Duration(seconds: seconds));
+        final offers = <Offer>[];
+        for (final row in rows) {
+          if (row is! Map) return null;
+          final item = row['Offer'] ?? row;
+          if (item is! Map) return null;
+          final costs = row['DiscountCosts'] ?? row['discountedPrice'];
+          final sale = int.tryParse(costs is Map
+              ? '${costs['85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741'] ?? costs['vp']}'
+              : '$costs');
+          final percent = int.tryParse('${row['DiscountPercent'] ?? row['discountPercent']}');
+          try {
+            final base = HubShop.parse({'offers': [item]}, catalog, aliases, now).offers.single;
+            if (sale == null || sale <= 0 || (base.vp != null && sale >= base.vp!)) return null;
+            if (percent != null && (percent <= 0 || percent > 100)) return null;
+            offers.add(Offer(base.skin, sale, base.vp, percent));
+          } on HubFailure {
+            return null;
+          }
+        }
+        return HubMarket(offers, expiry);
+      }
+      node = node['data'] ?? node['store'] ?? node['shop'];
+    }
+    return null;
+  }
+}

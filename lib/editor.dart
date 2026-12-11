@@ -11,15 +11,19 @@ class Editor extends StatefulWidget {
     super.key,
     this.record,
     this.startWithPhoto = false,
+    this.night = false,
   });
   final Store store;
   final Rotation? record;
-  final bool startWithPhoto;
+  final bool startWithPhoto, night;
   @override
   State<Editor> createState() => _EditorState();
 }
 
 class _EditorState extends State<Editor> {
+  bool get night => widget.record?.night ?? widget.night;
+  int get limit => night ? 6 : 4;
+  final dayInput = TextEditingController();
   late final List<Offer> offers;
   late DateTime observed;
   final hours = TextEditingController(), minutes = TextEditingController();
@@ -37,8 +41,9 @@ class _EditorState extends State<Editor> {
       final left = previousExpiry!
           .difference(observed)
           .inMinutes
-          .clamp(0, 1440);
-      hours.text = (left ~/ 60).toString();
+          .clamp(0, night ? 144000 : 1440);
+      if (night) dayInput.text = (left ~/ 1440).toString();
+      hours.text = (night ? left ~/ 60 % 24 : left ~/ 60).toString();
       minutes.text = (left % 60).toString();
     }
     if (widget.startWithPhoto) {
@@ -48,6 +53,7 @@ class _EditorState extends State<Editor> {
 
   @override
   void dispose() {
+    dayInput.dispose();
     hours.dispose();
     minutes.dispose();
     final f = picked;
@@ -80,6 +86,7 @@ class _EditorState extends State<Editor> {
       final found = matchText(
         result['text'] as String? ?? '',
         widget.store.catalog,
+        limit: limit,
       );
       final before = picked;
       setState(() {
@@ -129,20 +136,38 @@ class _EditorState extends State<Editor> {
   }
 
   Future<void> editPrice(int i) async {
+    final original = TextEditingController(text: offers[i].original?.toString() ?? '');
     final input = TextEditingController(text: offers[i].vp?.toString() ?? '');
     final value = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Harga di game'),
-        content: TextField(
-          controller: input,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          maxLength: 6,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: const InputDecoration(
-            labelText: 'Harga (VP)',
-            hintText: 'Contoh 1775',
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (night)
+                TextField(
+                  controller: original,
+                  autofocus: true,
+                  textInputAction: TextInputAction.next,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: const InputDecoration(labelText: 'Harga awal (VP)'),
+                ),
+              TextField(
+                controller: input,
+                autofocus: !night,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: InputDecoration(
+                  labelText: night ? 'Harga diskon (VP)' : 'Harga (VP)',
+                  hintText: 'Contoh 1775',
+                ),
+              ),
+            ],
           ),
         ),
         actions: [
@@ -159,20 +184,27 @@ class _EditorState extends State<Editor> {
     );
     // The dialog can still animate after its route resolves.
     Future<void>.delayed(const Duration(milliseconds: 350), input.dispose);
+    Future<void>.delayed(const Duration(milliseconds: 350), original.dispose);
     if (value == null || !mounted) return;
     final n = int.tryParse(value);
     if (value.isNotEmpty && (n == null || n <= 0)) {
       message(context, 'Harga harus lebih dari 0 VP.');
       return;
     }
-    setState(() => offers[i] = Offer(offers[i].skin, n));
+    final base = int.tryParse(original.text);
+    if (night && original.text.isNotEmpty && (base == null || n == null || base <= n)) {
+      message(context, 'Harga awal harus lebih besar dari harga diskon.');
+      return;
+    }
+    setState(() => offers[i] = Offer(offers[i].skin, n, base));
   }
 
   Future<void> save() async {
+    final d = int.tryParse(dayInput.text) ?? 0;
     final h = int.tryParse(hours.text.trim()) ?? 0;
     final m = int.tryParse(minutes.text.trim()) ?? 0;
-    final expiry =
-        previousExpiry ?? observed.add(Duration(hours: h, minutes: m));
+    final start = night ? DateTime.now() : observed;
+    final expiry = previousExpiry ?? start.add(Duration(days: d, hours: h, minutes: m));
     if (picked == null && widget.record?.photo == null && offers.isEmpty) {
       setState(
         () => problem = 'Impor screenshot atau pilih setidaknya satu skin.',
@@ -180,11 +212,11 @@ class _EditorState extends State<Editor> {
       return;
     }
     if (previousExpiry == null &&
-            (m > 59 || h > 24 || h * 60 + m > 1440 || h * 60 + m == 0) ||
+            (m > 59 || (night ? h > 23 : h * 60 + m > 1440)) ||
         !expiry.isAfter(DateTime.now())) {
       setState(
         () => problem =
-            'Isi sisa waktu 1 menit sampai 24 jam sesuai timer di game.',
+            night ? 'Isi sisa hari, jam (0–23) dan menit (0–59).' : 'Isi sisa waktu 1 menit sampai 24 jam sesuai timer di game.',
       );
       return;
     }
@@ -201,6 +233,7 @@ class _EditorState extends State<Editor> {
           expiry,
           List.of(offers),
           r?.photo,
+          night: night,
         ),
         picked,
       );
@@ -243,7 +276,7 @@ class _EditorState extends State<Editor> {
             : widget.store.photoPath(widget.record!.photo!));
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.record == null ? 'Catat rotasi' : 'Edit rotasi'),
+        title: Text(night ? 'Catat Night Market' : widget.record == null ? 'Catat rotasi' : 'Edit rotasi'),
       ),
       body: SafeArea(
         child: ListView(
@@ -281,7 +314,7 @@ class _EditorState extends State<Editor> {
             const SizedBox(height: 22),
             SectionTitle(
               'Penawaran',
-              end: Text('${offers.length} / 4', style: label(acid)),
+              end: Text('${offers.length} / $limit', style: label(acid)),
             ),
             for (var i = 0; i < offers.length; i++)
               SkinRow(
@@ -297,7 +330,7 @@ class _EditorState extends State<Editor> {
                   icon: const Icon(Icons.close, size: 20),
                 ),
               ),
-            if (offers.length < 4)
+            if (offers.length < limit)
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
@@ -311,13 +344,19 @@ class _EditorState extends State<Editor> {
             const SizedBox(height: 20),
             SectionTitle('Sisa waktu di game'),
             const SizedBox(height: 6),
-            const Text(
-              'Salin jam dan menit yang tertera di toko saat mencatat rotasi.',
-              style: TextStyle(color: fog),
+            Text(
+              night
+                  ? 'Masukkan sisa waktu Night Market saat ini.'
+                  : 'Salin jam dan menit yang tertera di toko saat mencatat rotasi.',
+              style: const TextStyle(color: fog),
             ),
             const SizedBox(height: 14),
             Row(
               children: [
+                if (night) ...[
+                  durationField(dayInput, 'Hari'),
+                  const SizedBox(width: 12),
+                ],
                 durationField(hours, 'Jam'),
                 const SizedBox(width: 12),
                 durationField(minutes, 'Menit'),

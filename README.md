@@ -2,6 +2,12 @@
 
 Aplikasi Android berbahasa Indonesia untuk menyimpan dan melihat rotasi toko VALORANT dari HP. Antarmuka, katalog, pencarian, wishlist, riwayat dan timer ditulis dengan Dart dan Flutter. Integrasi pemilih gambar Android dan OCR memakai Kotlin.
 
+## Night Market di versi 1.2.0
+
+Pilih **Night Market → Impor screenshot** setelah membuka kartu di game atau pilih hingga enam skin dari katalog. Periksa hasil OCR, ketuk nama untuk mengisi harga awal dan harga diskon, lalu isi sisa hari, jam, dan menit. Simpan untuk melihat kartu dan hitung mundur. Catatan ini tersimpan di HP dan muncul di riwayat dengan label Night Market.
+
+**Cek lewat Valoranthub** memakai akun dan key yang sama dengan toko harian. Dropwatch membaca BonusStore jika tersedia dalam respons toko. Dukungan penyedia belum terverifikasi. Pemberitahuan muncul dalam aplikasi ketika pemeriksaan menemukan penawaran. Membuka kartu hanya mengubah tampilan di HP.
+
 ## Toko pribadi melalui Valoranthub
 
 Versi 1.1.0 dipasang sebagai **Dropwatch Hub** dan bisa berdampingan dengan Dropwatch 1.0. Data lokal masing-masing aplikasi terpisah.
