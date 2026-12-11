@@ -143,27 +143,32 @@ class _EditorState extends State<Editor> {
       builder: (c) => AlertDialog(
         title: const Text('Harga di game'),
         content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            if (night)
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (night)
+                TextField(
+                  controller: original,
+                  autofocus: true,
+                  textInputAction: TextInputAction.next,
+                  keyboardType: TextInputType.number,
+                  maxLength: 6,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: const InputDecoration(labelText: 'Harga awal (VP)'),
+                ),
               TextField(
-                controller: original,
+                controller: input,
+                autofocus: !night,
                 keyboardType: TextInputType.number,
                 maxLength: 6,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(labelText: 'Harga awal (VP)'),
+                decoration: InputDecoration(
+                  labelText: night ? 'Harga diskon (VP)' : 'Harga (VP)',
+                  hintText: 'Contoh 1775',
+                ),
               ),
-            TextField(
-          controller: input,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          maxLength: 6,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          decoration: InputDecoration(
-            labelText: night ? 'Harga diskon (VP)' : 'Harga (VP)',
-            hintText: 'Contoh 1775',
+            ],
           ),
-        ),
-          ]),
         ),
         actions: [
           TextButton(
@@ -198,8 +203,8 @@ class _EditorState extends State<Editor> {
     final d = int.tryParse(dayInput.text) ?? 0;
     final h = int.tryParse(hours.text.trim()) ?? 0;
     final m = int.tryParse(minutes.text.trim()) ?? 0;
-    final expiry =
-        previousExpiry ?? observed.add(Duration(days: d, hours: h, minutes: m));
+    final start = night ? DateTime.now() : observed;
+    final expiry = previousExpiry ?? start.add(Duration(days: d, hours: h, minutes: m));
     if (picked == null && widget.record?.photo == null && offers.isEmpty) {
       setState(
         () => problem = 'Impor screenshot atau pilih setidaknya satu skin.',
@@ -340,7 +345,9 @@ class _EditorState extends State<Editor> {
             SectionTitle('Sisa waktu di game'),
             const SizedBox(height: 6),
             Text(
-              night ? 'Masukkan sisa waktu Night Market saat ini.' : 'Salin jam dan menit yang tertera di toko saat mencatat rotasi.',
+              night
+                  ? 'Masukkan sisa waktu Night Market saat ini.'
+                  : 'Salin jam dan menit yang tertera di toko saat mencatat rotasi.',
               style: const TextStyle(color: fog),
             ),
             const SizedBox(height: 14),

@@ -458,7 +458,9 @@ class RotationInfo extends StatelessWidget {
             onTap: () => details(c, store, offer.skin),
             subtitle: offer.vp == null
                 ? offer.skin.weapon
-                : '${vp(offer.vp!)} VP',
+                : offer.percent == null
+                ? '${vp(offer.vp!)} VP'
+                : '${vp(offer.vp!)} VP · −${offer.percent}%',
             trailing: IconButton(
               tooltip: store.wishes.containsKey(offer.skin.id)
                   ? 'Hapus dari wishlist'
